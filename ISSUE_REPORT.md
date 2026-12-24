@@ -2,7 +2,7 @@
 
 Full-stack storefront, cart, checkout, order tracking, and admin catalog management.
 
-Total challenges: **21** across **6 segregated categories** (Frontend, Backend, Database / MongoDB, Authentication, Redis, Cloudinary).
+Total challenges: **27** across **7 segregated categories** (Frontend, Backend, Database / MongoDB, Authentication, Redis, Cloudinary, Admin Panel).
 
 
 ## Frontend
@@ -55,3 +55,14 @@ Total challenges: **21** across **6 segregated categories** (Frontend, Backend, 
 | 19 | Wrong multipart field name breaks product image upload | Low | `uploadImage` appends `file` while `UploadImage` reads `r.FormFile("image")`, returning `400 No file uploaded`. |
 | 20 | Failed optional image upload wipes product form inputs | Moderate | Trigger a `500` on image upload while creating a product; `catch` clears the entered title/price and blocks submission. |
 | 21 | Slow Cloudinary upload times out at `3000ms` | High | Upload a product photo on a throttled connection; `uploadImage` aborts at `3000ms` instead of `30000ms`. |
+
+## Admin Panel
+
+| # | Issue | Severity | Reproduction & Expected Fix |
+|---|---|---|---|
+| 22 | Admin promo/sale end-date edit stores strings instead of Dates | Moderate | In `admin/` Catalog, edit a product's `endDate` via `PUT /api/products/:id`. Backend persists the raw string instead of `time.Time`, leaving flash-sale status inactive. |
+| 23 | Admin customer search is case-sensitive and ignores Customer ID | Low | On `admin/` Customers page, type `cust` or `alex` in lowercase. Matching rows like `CUST001` or `Alex` disappear. |
+| 24 | Customer password reset modal reuses previous temp password | Low | Reset Customer A's password in `admin/`, close the modal, and open Reset Password for Customer B. The modal still shows Customer A's generated password. |
+| 25 | Admin order table allows approving/shipping a cancelled order | Moderate | In `admin/` Orders, click **Approve** on an already `cancelled` order. Both UI and `UpdateOrderStatus` allow the invalid transition. |
+| 26 | Non-super-admin sees Super Admin user creation/delete controls | Moderate | Log into `admin/` as a regular `admin` (not `super_admin`) and open **Customers & Admins**. **Add Admin** and **Delete** buttons render and fail with `403` on click. |
+| 27 | Admin audit logs pagination repeats or drops entries | Moderate | Open **Audit Logs** in `admin/` and navigate from Page 1 to Page 2 or past `totalPages`. `GetAuditLogs` skips `(page - 1) * (limit - 1)` and **Next** stays enabled past the last page. |
