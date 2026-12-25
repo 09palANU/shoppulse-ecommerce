@@ -79,16 +79,37 @@ export default function CatalogPage() {
       setFeedback({ type: "error", text: "Price must be >= 0 and stock must be a non-negative integer." });
       return;
     }
+    let variantsPayload;
+    if (Array.isArray(editing.variants) && editing.variants.length > 0) {
+      variantsPayload = editing.variants.map((v, idx) => ({
+        id: (v.id || `v${idx + 1}`).trim(),
+        label: (v.label || "").trim(),
+        price: Number(v.price),
+        stock: Number(v.stock),
+      }));
+      for (const v of variantsPayload) {
+        if (!v.label) {
+          setFeedback({ type: "error", text: "Variant label cannot be empty." });
+          return;
+        }
+        if (v.price < 0 || v.stock < 0 || !Number.isInteger(v.stock)) {
+          setFeedback({ type: "error", text: "Variant price must be >= 0 and stock must be a non-negative integer." });
+          return;
+        }
+      }
+    }
     setSubmitting(true);
     try {
-      await api.put(`/products/${editing._id}`, {
+      const payload = {
         title: editing.title.trim(),
         category: editing.category.trim(),
         price: numPrice,
         capacity: numCap,
         description: editing.description,
         status: editing.status,
-      });
+      };
+      if (variantsPayload) payload.variants = variantsPayload;
+      await api.put(`/products/${editing._id}`, payload);
       setEditing(null);
       setFeedback({ type: "success", text: "Saved changes" });
       await load();
@@ -118,6 +139,7 @@ export default function CatalogPage() {
     setFeedback({ type: "", text: "" });
     try {
       await api.delete(`/products/${id}`);
+      if (editing?._id === id) setEditing(null);
       setFeedback({ type: "success", text: "Deleted item" });
       await load();
     } catch (err) {
@@ -180,6 +202,51 @@ export default function CatalogPage() {
             </select>
           </div>
           <input value={editing.description || ""} onChange={(e) => setEditing({ ...editing, description: e.target.value })} placeholder="Description" className="w-full rounded-sm border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-white" />
+          {Array.isArray(editing.variants) && editing.variants.length > 0 && (
+            <div className="space-y-2 border-t border-zinc-800 pt-3">
+              <p className="text-xs font-medium text-zinc-400">Variants (Label / Price / Stock)</p>
+              {editing.variants.map((v, idx) => (
+                <div key={v.id || idx} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    value={v.label}
+                    onChange={(e) => {
+                      const next = editing.variants.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item));
+                      setEditing({ ...editing, variants: next });
+                    }}
+                    placeholder="Variant label"
+                    required
+                    className="rounded-sm border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={v.price}
+                    onChange={(e) => {
+                      const next = editing.variants.map((item, i) => (i === idx ? { ...item, price: e.target.value } : item));
+                      setEditing({ ...editing, variants: next });
+                    }}
+                    placeholder="Variant price"
+                    required
+                    className="rounded-sm border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={v.stock}
+                    onChange={(e) => {
+                      const next = editing.variants.map((item, i) => (i === idx ? { ...item, stock: e.target.value } : item));
+                      setEditing({ ...editing, variants: next });
+                    }}
+                    placeholder="Variant stock"
+                    required
+                    className="rounded-sm border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex gap-2">
             <button type="submit" disabled={submitting} className="rounded-sm px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>Save Changes</button>
             <button type="button" onClick={() => setEditing(null)} className="rounded-sm border border-zinc-700 px-3 py-1.5 text-xs">Cancel</button>
@@ -216,7 +283,18 @@ export default function CatalogPage() {
                   <td className="py-2.5">{it.capacity}</td>
                   <td className="py-2.5"><span className="rounded-sm bg-zinc-800 px-2 py-0.5 text-xs">{it.status}</span></td>
                   <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
-                    <button type="button" onClick={() => setEditing({ ...it })} className="rounded-sm border border-zinc-700 px-2.5 py-1 text-xs hover:bg-zinc-800">Edit</button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing({
+                          ...it,
+                          variants: Array.isArray(it.variants) ? it.variants.map((v) => ({ ...v })) : [],
+                        })
+                      }
+                      className="rounded-sm border border-zinc-700 px-2.5 py-1 text-xs hover:bg-zinc-800"
+                    >
+                      Edit
+                    </button>
                     <button type="button" onClick={() => handleUpdateDate(it._id)} className="rounded-sm border border-zinc-700 px-2.5 py-1 text-xs hover:bg-zinc-800">Update Date</button>
                     <button type="button" onClick={() => handleDelete(it._id)} className="rounded-sm border border-red-500/40 px-2.5 py-1 text-xs text-red-300 hover:bg-red-500/10">Delete</button>
                   </td>

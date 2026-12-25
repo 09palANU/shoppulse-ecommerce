@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import api from "../api";
 
@@ -10,6 +10,8 @@ export default function LoginPage({ onLogin }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = location.state?.notice || "";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -43,6 +45,7 @@ export default function LoginPage({ onLogin }) {
           <h1 className="text-2xl font-bold text-white">Sign In</h1>
           <p className="text-xs text-zinc-400 mt-1">Demo: user@demo.local / DemoUser@123</p>
         </div>
+        {notice && !error && <div role="status" className="rounded-sm border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">{notice}</div>}
         {error && <div role="alert" className="rounded-sm border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

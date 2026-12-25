@@ -643,11 +643,28 @@ func CreateItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for _, v := range item.Variants {
-		if v.Price < 0 || v.Stock < 0 {
+	seenVariantIDs := make(map[string]bool, len(item.Variants))
+	seenVariantLabels := make(map[string]bool, len(item.Variants))
+	for i := range item.Variants {
+		item.Variants[i].ID = strings.TrimSpace(item.Variants[i].ID)
+		item.Variants[i].Label = strings.TrimSpace(item.Variants[i].Label)
+		if item.Variants[i].Label == "" {
+			RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Variant label cannot be empty"})
+			return
+		}
+		if item.Variants[i].ID == "" {
+			item.Variants[i].ID = fmt.Sprintf("v%d", i+1)
+		}
+		if item.Variants[i].Price < 0 || item.Variants[i].Stock < 0 {
 			RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Variant price and stock must be non-negative"})
 			return
 		}
+		if seenVariantIDs[item.Variants[i].ID] || seenVariantLabels[strings.ToLower(item.Variants[i].Label)] {
+			RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Duplicate variant ID or label"})
+			return
+		}
+		seenVariantIDs[item.Variants[i].ID] = true
+		seenVariantLabels[strings.ToLower(item.Variants[i].Label)] = true
 	}
 	item.ID = primitive.NewObjectID()
 	item.Title = strings.TrimSpace(item.Title)
@@ -764,13 +781,56 @@ func UpdateItem(w http.ResponseWriter, r *http.Request) {
 			RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid variants payload"})
 			return
 		}
-		for _, vr := range variants {
-			if vr.Price < 0 || vr.Stock < 0 {
+		seenIDs := make(map[string]bool, len(variants))
+		seenLabels := make(map[string]bool, len(variants))
+		for i := range variants {
+			variants[i].ID = strings.TrimSpace(variants[i].ID)
+			variants[i].Label = strings.TrimSpace(variants[i].Label)
+			if variants[i].Label == "" {
+				RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Variant label cannot be empty"})
+				return
+			}
+			if variants[i].ID == "" {
+				variants[i].ID = fmt.Sprintf("v%d", i+1)
+			}
+			if variants[i].Price < 0 || variants[i].Stock < 0 {
 				RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Variant price and stock must be non-negative"})
 				return
 			}
+			if seenIDs[variants[i].ID] || seenLabels[strings.ToLower(variants[i].Label)] {
+				RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Duplicate variant ID or label"})
+				return
+			}
+			seenIDs[variants[i].ID] = true
+			seenLabels[strings.ToLower(variants[i].Label)] = true
 		}
 		update["variants"] = variants
+	}
+
+	// Sync variant stock when admin restocks/adjusts top-level capacity without sending explicit variants.
+	if newCapRaw, hasCap := update["capacity"]; hasCap {
+		if _, hasVariants := update["variants"]; !hasVariants {
+			var existingItem models.PrimaryItem
+			if err := config.GetCollection("items").FindOne(r.Context(), bson.M{"_id": id, "isDeleted": bson.M{"$ne": true}}).Decode(&existingItem); err == nil && len(existingItem.Variants) > 0 {
+				newCap := newCapRaw.(int)
+				delta := newCap - existingItem.Capacity
+				if delta != 0 {
+					synced := make([]models.Variant, len(existingItem.Variants))
+					for i, vr := range existingItem.Variants {
+						nextStock := vr.Stock + delta
+						if nextStock < 0 {
+							nextStock = 0
+						}
+						if nextStock > newCap {
+							nextStock = newCap
+						}
+						vr.Stock = nextStock
+						synced[i] = vr
+					}
+					update["variants"] = synced
+				}
+			}
+		}
 	}
 	if v, ok := raw["gallery"]; ok {
 		b, err := json.Marshal(v)
@@ -950,6 +1010,10 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 		ciPtr, coPtr = &ci, &co
 		nights := int(co.Sub(ci).Hours() / 24)
 		if nights > 0 {
+			if req.Quantity > math.MaxInt/nights {
+				RespondJSON(w, 400, map[string]interface{}{"success": false, "error": "Invalid quantity or date range"})
+				return
+			}
 			multiplier = nights * req.Quantity
 		}
 	}
@@ -969,12 +1033,15 @@ func CreateRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	incDoc := bson.M{"capacity": -req.Quantity}
 	if matchedVariant != nil {
-		decFilter["variants"] = bson.M{
-			"$elemMatch": bson.M{
-				"id":    matchedVariant.ID,
-				"stock": bson.M{"$gte": req.Quantity},
-			},
+		elemMatch := bson.M{
+			"stock": bson.M{"$gte": req.Quantity},
 		}
+		if matchedVariant.ID != "" {
+			elemMatch["id"] = matchedVariant.ID
+		} else {
+			elemMatch["label"] = matchedVariant.Label
+		}
+		decFilter["variants"] = bson.M{"$elemMatch": elemMatch}
 		incDoc["variants.$.stock"] = -req.Quantity
 	}
 	var updatedItem models.PrimaryItem

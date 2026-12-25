@@ -44,7 +44,7 @@ var allowedMimeTypes = map[string]string{
 
 var (
 	svgEventHandlerRe = regexp.MustCompile(`(?i)\bon[a-z]+\s*=`)
-	svgDangerousRe    = regexp.MustCompile(`(?i)(<\s*(script|foreignobject|iframe|object|embed)\b|javascript\s*:|data\s*:\s*text/html)`)
+	svgDangerousRe    = regexp.MustCompile(`(?i)(<\s*(script|foreignobject|iframe|object|embed)\b|<!\s*entity\b|javascript\s*:|data\s*:\s*text/html|expression\s*\()`)
 )
 
 type ValidationError struct {

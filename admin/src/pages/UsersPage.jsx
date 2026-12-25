@@ -7,7 +7,10 @@ export default function UsersPage({ currentAdmin }) {
   const [resetUser, setResetUser] = useState(null);
   const [resetPw, setResetPw] = useState("");
   const [resetting, setResetting] = useState(false);
+  const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
   const isSuperAdmin = currentAdmin?.role === "super_admin";
@@ -55,14 +58,25 @@ export default function UsersPage({ currentAdmin }) {
 
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
+    if (creatingAdmin) return;
     setFeedback({ type: "", text: "" });
+    setCreatingAdmin(true);
     try {
-      await api.post("/admin/admins", { name: "New Admin", email: newEmail.trim(), password: "Admin@5101", role: "admin" });
+      await api.post("/admin/admins", {
+        name: newName.trim(),
+        email: newEmail.trim(),
+        password: newPassword,
+        role: "admin",
+      });
+      setNewName("");
       setNewEmail("");
+      setNewPassword("");
       setFeedback({ type: "success", text: "Admin created" });
       await load();
     } catch (err) {
       setFeedback({ type: "error", text: err.response?.data?.error || "Failed to create admin" });
+    } finally {
+      setCreatingAdmin(false);
     }
   };
 
@@ -105,6 +119,14 @@ export default function UsersPage({ currentAdmin }) {
       {isSuperAdmin && (
         <form onSubmit={handleCreateAdmin} className="flex flex-wrap gap-2 rounded-md border border-zinc-800 bg-zinc-900/60 p-4">
           <input
+            type="text"
+            placeholder="Admin name"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            required
+            className="rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-white"
+          />
+          <input
             type="email"
             placeholder="New admin email"
             value={newEmail}
@@ -112,8 +134,16 @@ export default function UsersPage({ currentAdmin }) {
             required
             className="rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-white"
           />
-          <button type="submit" className="rounded-sm px-4 py-1.5 text-sm font-medium text-white" style={{ backgroundColor: "#e11d48" }}>
-            Add Admin
+          <input
+            type="password"
+            placeholder="Strong password (8+ chars, A-z, 0-9, symbol)"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+            className="w-72 rounded-sm border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-sm text-white"
+          />
+          <button type="submit" disabled={creatingAdmin} className="rounded-sm px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: "#e11d48" }}>
+            {creatingAdmin ? "Adding..." : "Add Admin"}
           </button>
         </form>
       )}

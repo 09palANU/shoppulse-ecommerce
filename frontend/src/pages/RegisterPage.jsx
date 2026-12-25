@@ -20,12 +20,14 @@ export default function RegisterPage() {
     setSubmitting(true);
     try {
       let avatarUrl = "";
+      let uploadWarning = "";
       if (avatarFile) {
         try {
           avatarUrl = await uploadImage(avatarFile);
         } catch (uploadErr) {
           // Optional avatar upload failure must not block account creation or wipe entered fields.
-          setWarning(uploadErr.response?.data?.error || "Avatar upload failed; registering without an avatar.");
+          uploadWarning = uploadErr.response?.data?.error || "Avatar upload failed; account created without an avatar.";
+          setWarning(uploadWarning);
         }
       }
       await api.post("/auth/register", {
@@ -34,7 +36,7 @@ export default function RegisterPage() {
         password,
         avatarUrl,
       });
-      navigate("/login");
+      navigate("/login", uploadWarning ? { state: { notice: uploadWarning } } : undefined);
     } catch (err) {
       setError(err.response?.data?.error || "Registration failed");
     } finally {

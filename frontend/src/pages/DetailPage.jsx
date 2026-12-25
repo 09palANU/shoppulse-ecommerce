@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle, Loader2, ShoppingCart, Star } from "lucide-react";
 import api, { resolveMediaUrl, uploadImage } from "../api";
@@ -15,7 +15,7 @@ const handleImgError = (e) => {
   e.currentTarget.src = FALLBACK_SVG;
 };
 
-export default function DetailPage({ user, setCart }) {
+export default function DetailPage({ user, cart, setCart }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const [item, setItem] = useState(null);
@@ -27,6 +27,7 @@ export default function DetailPage({ user, setCart }) {
   const [shippingAddress, setShippingAddress] = useState("221B Residency Road, Bengaluru");
   const [notes, setNotes] = useState("");
   const [attachFile, setAttachFile] = useState(null);
+  const fileInputRef = useRef(null);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
 
@@ -38,6 +39,7 @@ export default function DetailPage({ user, setCart }) {
     setQuantity(1);
     setNotes("");
     setAttachFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
 
     api.get(`/products/${id}`)
       .then((r) => {
@@ -149,6 +151,7 @@ export default function DetailPage({ user, setCart }) {
       setQuantity(1);
       setNotes("");
       setAttachFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
       setError(err.response?.data?.error || "Order failed. Please try again.");
     } finally {
@@ -170,35 +173,39 @@ export default function DetailPage({ user, setCart }) {
     if (!validateQuantity()) return;
 
     const chosenLabel = selectedVariant ? selectedVariant.label : variant;
-    let added = false;
-    setCart((prev) => {
-      const idx = prev.findIndex((c) => c.targetId === item._id && c.variantLabel === chosenLabel);
-      if (idx >= 0) {
-        const nextQty = Math.min(availableStock, Number(prev[idx].quantity || 0) + qtyNum);
-        if (nextQty === Number(prev[idx].quantity || 0)) {
-          return prev;
-        }
-        added = true;
-        return prev.map((c, i) => (i === idx ? { ...c, quantity: nextQty, unitPrice: activePrice, maxStock: availableStock } : c));
+    const currentCart = Array.isArray(cart) ? cart : [];
+    const idx = currentCart.findIndex((c) => c.targetId === item._id && c.variantLabel === chosenLabel);
+    if (idx >= 0) {
+      const existingQty = Number(currentCart[idx].quantity || 0);
+      const nextQty = Math.min(availableStock, existingQty + qtyNum);
+      if (nextQty === existingQty) {
+        setError(`You already have the maximum available stock (${availableStock}) in your cart.`);
+        return;
       }
-      added = true;
-      return [
-        ...prev,
-        {
-          targetId: item._id,
-          title: item.title,
-          variantLabel: chosenLabel,
-          unitPrice: activePrice,
-          quantity: qtyNum,
-          maxStock: availableStock,
-        },
-      ];
-    });
-    if (added) {
-      setSuccessMsg("Added to cart");
-    } else {
-      setError(`You already have the maximum available stock (${availableStock}) in your cart.`);
+      const nextCart = currentCart.map((c, i) =>
+        i === idx ? { ...c, quantity: nextQty, unitPrice: activePrice, maxStock: availableStock } : c
+      );
+      setCart(nextCart);
+      setSuccessMsg(
+        nextQty < existingQty + qtyNum
+          ? `Updated cart to max available stock (${availableStock}).`
+          : "Updated cart quantity"
+      );
+      return;
     }
+
+    setCart([
+      ...currentCart,
+      {
+        targetId: item._id,
+        title: item.title,
+        variantLabel: chosenLabel,
+        unitPrice: activePrice,
+        quantity: qtyNum,
+        maxStock: availableStock,
+      },
+    ]);
+    setSuccessMsg("Added to cart");
   };
 
   return (
@@ -337,7 +344,7 @@ export default function DetailPage({ user, setCart }) {
 
             <div>
               <label className="block text-xs font-medium text-zinc-400 mb-1">Attachment Image (Optional)</label>
-              <input type="file" accept="image/*" onChange={(e) => setAttachFile(e.target.files?.[0] || null)} className="text-xs text-zinc-400" />
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={(e) => setAttachFile(e.target.files?.[0] || null)} className="text-xs text-zinc-400" />
             </div>
 
             <div className="flex flex-wrap gap-3 pt-2">
