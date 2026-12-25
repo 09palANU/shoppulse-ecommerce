@@ -1,4 +1,4 @@
-module github.com/vishal567vicky-ctrl/shoppulse-ecommerce
+module github.com/mantrastra-567/shoppulse-ecommerce
 
 go 1.24.0
 
